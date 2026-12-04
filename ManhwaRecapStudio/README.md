@@ -17,7 +17,7 @@ Run a step: **Actions → Recap video → Run workflow** → project, phase, run
 
 | Secret (repo → Settings → Secrets and variables → Actions) | What it is | Needed for |
 |---|---|---|
-| `KAGGLE_USERNAME`, `KAGGLE_KEY` | kaggle.com → Settings → API → *Create New Token* (opens kaggle.json; copy the two values). The Kaggle account must be phone-verified for GPU + internet. | 1-hour videos on GPU |
+| `KAGGLE_USERNAME` + `KAGGLE_API_TOKEN` (or legacy `KAGGLE_KEY`) | kaggle.com → Settings → API → *Generate New Token* (or *Create Legacy API Key*, which downloads kaggle.json with username + key). The Kaggle account must be phone-verified for GPU + internet. | 1-hour videos on GPU |
 | `RCLONE_CONF` | On your PC: install rclone, run `rclone config` → new remote named **gdrive** → type *drive* → finish login in the browser. Then copy the whole text of `rclone config file`'s file into the secret. | Auto-copy to Google Drive |
 
 Never paste these keys into a chat.

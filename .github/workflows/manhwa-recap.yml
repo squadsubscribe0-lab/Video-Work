@@ -37,7 +37,7 @@ jobs:
       - name: Install
         run: |
           sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg rclone >/dev/null
-          pip install -q -r requirements.txt kaggle
+          pip install -q -r requirements.txt "kaggle>=1.8"
           if [ "${{ inputs.runner }}" = "actions" ]; then
             if [ "${{ inputs.phase }}" = "prepare" ]; then pip install -q easyocr; fi
             if [ "${{ inputs.phase }}" = "render" ]; then
@@ -64,6 +64,7 @@ jobs:
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           python kaggle/build_kernel.py --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
             --project "${{ inputs.project }}" --phase "${{ inputs.phase }}" --subdir ManhwaRecapStudio --out /tmp/kernel
