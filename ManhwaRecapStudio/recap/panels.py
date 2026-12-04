@@ -108,7 +108,8 @@ def page_panels(page: np.ndarray, cfg: dict, rtl: bool) -> list[np.ndarray]:
 def main(slug: str) -> None:
     prj = Project(slug)
     cfg = prj.cfg
-    if prj.p("panels.json").exists():
+    old = prj.read_json("panels.json") if prj.p("panels.json").exists() else None
+    if old and all((prj.dir / x["file"]).exists() for x in old):
         prj.log.info("panels: already done, skipping")
         return
     pdir = prj.dir / "panels"
@@ -158,6 +159,9 @@ def main(slug: str) -> None:
                 cv2.imwrite(str(pdir / name), part)
                 index.append({"id": n, "file": f"panels/{name}", "chapter": ch["name"], "w": w, "h": h})
         prj.log.info(f"panels: {ch['name']} -> {kept} panels")
+    if old and len(old) != len(index):
+        raise SystemExit(f"panels: got {len(index)} panels but script was written for {len(old)} - "
+                         "the source images changed; re-run the prepare phase")
     prj.write_json("panels.json", index)
     prj.log.info(f"panels: total {n}")
 
