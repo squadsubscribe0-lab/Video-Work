@@ -200,7 +200,7 @@ def main(slug: str) -> None:
     m = json.loads(res.stderr[res.stderr.rfind("{"):res.stderr.rfind("}") + 1])
     af = (f"loudnorm=I={lufs}:TP={tp}:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,"
-          f"alimiter=limit={10 ** ((tp - 0.3) / 20):.3f}:level=false")
+          f"alimiter=limit={10 ** ((tp - 1.2) / 20):.3f}:level=false")
     run([ffmpeg_bin(), "-y", "-v", "error", "-i", str(mix), "-af", af, "-ar", str(SR), str(prj.p("audio.wav"))])
     prj.log.info(f"music: audio.wav ready ({seconds / 60:.1f} min)")
 
