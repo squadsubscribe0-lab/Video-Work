@@ -12,6 +12,7 @@ on:
       project: {description: "project folder under projects/", required: true}
       phase: {description: "prepare or render", required: true, default: prepare, type: choice, options: [prepare, render]}
       runner: {description: "actions or kaggle", required: true, default: actions, type: choice, options: [actions, kaggle]}
+      collect_only: {description: "kaggle: don't start a new run, just wait for / download the last one", required: false, default: false, type: boolean}
 
 permissions:
   contents: write
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     defaults:
       run:
         working-directory: ManhwaRecapStudio
@@ -71,10 +72,9 @@ jobs:
           kaggle --version
           python kaggle/build_kernel.py --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
             --project "${{ inputs.project }}" --phase "${{ inputs.phase }}" --subdir ManhwaRecapStudio --out /tmp/kernel
-          kaggle kernels push -p /tmp/kernel
+          if [ "${{ inputs.collect_only }}" != "true" ]; then kaggle kernels push -p /tmp/kernel; sleep 60; fi
           ID=$(python -c "import json;print(json.load(open('/tmp/kernel/kernel-metadata.json'))['id'])")
-          sleep 60
-          for i in $(seq 1 330); do
+          for i in $(seq 1 335); do
             S=$(kaggle kernels status "$ID" 2>&1 | tail -1); echo "$(date +%H:%M) $S"
             case "$S" in *complete*|*COMPLETE*) break;; *error*|*ERROR*|*cancel*|*CANCEL*) kaggle kernels output "$ID" -p output || true; cat output/*.log 2>/dev/null | tail -60; exit 1;; esac
             sleep 60
