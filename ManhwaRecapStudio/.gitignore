@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.venv/
+models/
+third_party/
+# per-project heavy files (comic images, audio, video) never go in the repo
+projects/*/chapters/
+projects/*/input/
+projects/*/panels/
+projects/*/keyframes/
+projects/*/contact/
+projects/*/segments/
+projects/*/out/
+projects/*/vo/
+projects/*/sfx_cache/
+projects/*/*.wav
+projects/*/music_list.txt
+projects/*/log.txt
+projects/*/dialogue.json
+projects/*/brief.txt
+projects/*/kit/*.jpg
+projects/*/kit/shorts/
+projects/selftest_*/

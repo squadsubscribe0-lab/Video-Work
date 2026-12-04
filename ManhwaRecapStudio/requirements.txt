@@ -1,0 +1,18 @@
+numpy
+opencv-python-headless
+pillow
+pyyaml
+imagehash
+scipy
+soundfile
+requests
+beautifulsoup4
+gallery-dl
+kokoro-onnx
+edge-tts
+tqdm
+# optional, installed by the runners when needed:
+# easyocr           (OCR, prepare phase)
+# chatterbox-tts    (expressive English voice, render phase)
+# faster-whisper    (word timing / own-voice alignment)
+# playwright        (JS-heavy official readers)

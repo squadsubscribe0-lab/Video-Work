@@ -1,0 +1,125 @@
+name: Manhwa recap video
+
+# Run from the Actions tab (or `gh workflow run recap.yml -f project=... -f phase=... -f runner=...`).
+#   prepare : download official free chapters, cut panels, OCR, pick keyframes -> artifact "prepare-<project>"
+#   render  : voice, music, edit, upload kit, QA -> artifact "video-<project>" (+ Google Drive if RCLONE_CONF is set)
+# runner "actions" = this free GitHub machine (CPU, good for Shorts/samples)
+# runner "kaggle"  = Kaggle T4 GPU (for the 1-hour videos; needs KAGGLE_USERNAME + KAGGLE_KEY secrets)
+
+on:
+  workflow_dispatch:
+    inputs:
+      project: {description: "project folder under projects/", required: true}
+      phase: {description: "prepare or render", required: true, default: prepare, type: choice, options: [prepare, render]}
+      runner: {description: "actions or kaggle", required: true, default: actions, type: choice, options: [actions, kaggle]}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recap-${{ inputs.project }}-${{ inputs.phase }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: ManhwaRecapStudio
+    env:
+      P: projects/${{ inputs.project }}
+      HAS_DRIVE: ${{ secrets.RCLONE_CONF != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip, cache-dependency-path: ManhwaRecapStudio/requirements.txt}
+      - name: Install
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg rclone >/dev/null
+          pip install -q -r requirements.txt kaggle
+          if [ "${{ inputs.runner }}" = "actions" ]; then
+            if [ "${{ inputs.phase }}" = "prepare" ]; then pip install -q easyocr; fi
+            if [ "${{ inputs.phase }}" = "render" ]; then
+              pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+              pip install -q chatterbox-tts faster-whisper || echo "chatterbox unavailable - kokoro fallback"
+            fi
+          fi
+
+      # ---------------- GitHub machine ----------------
+      - name: Run on GitHub machine
+        if: inputs.runner == 'actions'
+        run: |
+          if [ "${{ inputs.phase }}" = "prepare" ]; then
+            python -m recap.run --project "${{ inputs.project }}" --phase prepare
+          else
+            python -m recap.run --project "${{ inputs.project }}" --from fetch --to panels
+            python -m recap.run --project "${{ inputs.project }}" --phase render
+          fi
+          mkdir -p output && cd "$P" && cp -r panels.json dialogue.json brief.txt keyframes.json keyframes contact kit out vo.json log.txt ../../output/ 2>/dev/null || true
+
+      # ---------------- Kaggle GPU ----------------
+      - name: Run on Kaggle GPU
+        if: inputs.runner == 'kaggle'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          python kaggle/build_kernel.py --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+            --project "${{ inputs.project }}" --phase "${{ inputs.phase }}" --subdir ManhwaRecapStudio --out /tmp/kernel
+          kaggle kernels push -p /tmp/kernel
+          ID=$(python -c "import json;print(json.load(open('/tmp/kernel/kernel-metadata.json'))['id'])")
+          sleep 60
+          for i in $(seq 1 330); do
+            S=$(kaggle kernels status "$ID" 2>&1 | tail -1); echo "$(date +%H:%M) $S"
+            case "$S" in *complete*|*COMPLETE*) break;; *error*|*ERROR*|*cancel*|*CANCEL*) kaggle kernels output "$ID" -p output || true; cat output/*.log 2>/dev/null | tail -60; exit 1;; esac
+            sleep 60
+          done
+          kaggle kernels output "$ID" -p kout
+          mkdir -p output && cp -r kout/output/* output/ 2>/dev/null || cp -r kout/* output/
+
+      # ---------------- deliver ----------------
+      - name: Upload prepare artifact
+        if: inputs.phase == 'prepare'
+        uses: actions/upload-artifact@v4
+        with:
+          name: prepare-${{ inputs.project }}
+          path: |
+            ManhwaRecapStudio/output/brief.txt
+            ManhwaRecapStudio/output/panels.json
+            ManhwaRecapStudio/output/keyframes.json
+            ManhwaRecapStudio/output/keyframes/
+            ManhwaRecapStudio/output/contact/
+            ManhwaRecapStudio/output/log.txt
+          retention-days: 3
+
+      - name: Upload video artifact
+        if: inputs.phase == 'render'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ inputs.project }}
+          path: |
+            ManhwaRecapStudio/output/out/final.mp4
+            ManhwaRecapStudio/output/kit/
+          retention-days: 7
+
+      - name: Copy to Google Drive
+        if: inputs.phase == 'render' && env.HAS_DRIVE == 'true'
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          mkdir -p ~/.config/rclone && printf '%s' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          rclone copy output/out/final.mp4 "gdrive:ManhwaRecaps/${{ inputs.project }}/" --progress
+          rclone copy output/kit "gdrive:ManhwaRecaps/${{ inputs.project }}/kit" --progress
+
+      - name: Commit text results (no images or video)
+        run: |
+          mkdir -p "$P/kit"
+          [ -f output/panels.json ] && cp output/panels.json "$P/" || true
+          [ -f output/keyframes.json ] && cp output/keyframes.json "$P/" || true
+          for f in titles.txt description.txt tags.txt thumbnail_prompt.txt subtitles.srt qa.json; do
+            [ -f "output/kit/$f" ] && cp "output/kit/$f" "$P/kit/" || true
+          done
+          git config user.name "recap-bot" && git config user.email "recap-bot@users.noreply.github.com"
+          git add "$P" && git commit -m "${{ inputs.phase }} results for ${{ inputs.project }}" || echo "nothing to commit"
+          git pull --rebase -q && git push -q || echo "push skipped"

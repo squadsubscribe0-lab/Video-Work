@@ -1,0 +1,52 @@
+# Manhwa Recap Studio - global defaults.
+# Any key can be overridden per video in projects/<slug>/project.yaml under "config:".
+
+language: en            # en | hi | ur
+voice_engine: auto      # auto | chatterbox | kokoro | edge | own   (auto: chatterbox for en, edge for hi/ur)
+chatterbox:
+  exaggeration: 0.6     # emotion 0.25 calm .. 1.0 very dramatic (script lines can set "emotion" per line)
+  cfg_weight: 0.4       # lower = smoother, faster flow
+  temperature: 0.8
+  voice_ref: ""         # optional 10 s WAV of a voice to clone, e.g. assets/voice_ref.wav
+voice: am_michael       # kokoro voice (en) - e.g. am_michael, am_adam, bm_george
+edge_voice:             # edge-tts voice per language (used when engine is edge)
+  en: en-US-AndrewNeural
+  hi: hi-IN-MadhurNeural
+  ur: ur-PK-AsadNeural
+speed: 1.05
+pause_s: 0.12           # silence between script lines (small = fluent, no gaps)
+
+caption_font: assets/fonts/Anton-Regular.ttf
+caption_font_hi: assets/fonts/NotoSansDevanagari.ttf
+caption_font_ur: assets/fonts/NotoNaskhArabic.ttf
+caption_size: 78        # px at 1080p height (long) - shorts scale automatically
+caption_colors:
+  text: "#FFFFFF"
+  highlight: "#FFD400"
+  stroke: "#000000"
+caption_max_words: 4
+
+zoom_strength: 0.08     # Ken Burns zoom amount (0.08 = 8%)
+crossfade_s: 0.25
+long_layout: blur       # blur (panel on blurred backdrop) | pair (two panels side by side when narrow)
+
+music_volume: 0.22
+duck_db: 12
+target_lufs: -14
+true_peak: -1.0
+words_per_minute: 150
+
+gpu: auto               # auto | on | off
+workers: 2              # parallel render processes
+segment_seconds: 180    # long videos render in segments of this length (resumable)
+output_dir: out
+
+overlay_inpaint_boxes: []   # [[x, y, w, h], ...] in source-strip pixels, e.g. site watermarks
+max_keyframes_to_claude: 30
+short_seconds: 60
+long_minutes: 60
+
+ocr_languages: [en]
+min_panel_height: 120
+gutter_std: 6.0         # max row std-dev for a row to count as gutter
+gutter_min_rows: 12
