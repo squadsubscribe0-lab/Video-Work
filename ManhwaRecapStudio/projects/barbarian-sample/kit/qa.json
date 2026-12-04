@@ -1,0 +1,16 @@
+{
+ "duration_s": 40.0,
+ "duration_ok": true,
+ "resolution": "1080x1920",
+ "resolution_ok": true,
+ "fps": 30.0,
+ "fps_ok": true,
+ "loudness_lufs": -14.1,
+ "loudness_ok": true,
+ "true_peak_db": -0.0,
+ "peak_ok": false,
+ "black_segments": 0,
+ "frozen_segments": 0,
+ "caption_drift_ms": 16,
+ "caption_ok": true
+}
