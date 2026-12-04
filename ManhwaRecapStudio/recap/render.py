@@ -107,6 +107,11 @@ class Painter:
         self.tag = self.text_img(ch, int(self.H * 0.026), (255, 255, 255), stroke=3) if ch else None
         self._prep: dict[int, tuple] = {}
         self._caps: dict[tuple, np.ndarray] = {}
+        self.layout = self.cfg.get("layout", "focus")
+        self.hook_card = self.cfg.get("hook_card", True)
+        self.flash = self.cfg.get("flash", True)
+        self.shake_px = float(self.cfg.get("shake_px", 16))
+        self.collage = Collage(self) if self.layout == "collage" else None
 
     # text -> RGBA numpy
     def text_img(self, text: str, size: int, color, stroke: int = 6, font: str | None = None,
@@ -259,21 +264,24 @@ class Painter:
     def frame(self, t: float, si: int) -> np.ndarray:
         shots = self.tl["shots"]
         shot = shots[si]
-        f = self.shot_frame(shot, t)
+        if self.layout == "collage":
+            f = self.collage.draw(t)
+        else:
+            f = self.shot_frame(shot, t)
         # crossfade into next shot
-        if si + 1 < len(shots) and t > shot["t1"] - self.xf:
+        if self.layout != "collage" and si + 1 < len(shots) and t > shot["t1"] - self.xf:
             a = (t - (shot["t1"] - self.xf)) / self.xf
             nxt = self.shot_frame(shots[si + 1], shots[si + 1]["t0"])
             f = cv2.addWeighted(f, 1 - a, nxt, a, 0)
         # shake + flash
-        for h in self.tl["hits"]:
+        for h in (self.tl["hits"] if self.shake_px > 0 else []):
             dt = t - h
             if 0 <= dt < 0.35:
-                amp = 16 * (1 - dt / 0.35) * self.H / 1080
+                amp = self.shake_px * (1 - dt / 0.35) * self.H / 1080
                 dx, dy = amp * math.sin(dt * 90), amp * math.cos(dt * 70)
                 f = cv2.warpAffine(f, np.float32([[1.02, 0, dx - self.W * 0.01], [0, 1.02, dy - self.H * 0.01]]),
                                    (self.W, self.H), borderMode=cv2.BORDER_REFLECT)
-                if dt < 0.15:
+                if self.flash and dt < 0.15:
                     fa = 0.35 * (1 - dt / 0.15)
                     f = cv2.addWeighted(f, 1 - fa, np.full_like(f, 255), fa, 0)
                 break
@@ -292,7 +300,7 @@ class Painter:
                     img = cv2.resize(img, (max(1, int(img.shape[1] * pop)), max(1, int(img.shape[0] * pop))))
                 self.blit(f, img, int((self.W - img.shape[1]) / 2), int(cy - img.shape[0] / 2))
         # hook title card
-        if t < 3.0 and self.tl["hook"]:
+        if self.hook_card and t < 3.0 and self.tl["hook"]:
             if not hasattr(self, "_hook"):
                 self._hook = self.text_img(self.tl["hook"].upper() if self.upper else self.tl["hook"],
                                            int(self.H * (0.06 if self.short else 0.085)), self.col_hi, stroke=8,
@@ -335,6 +343,164 @@ class Painter:
                 return mid
         return None
 
+
+
+# ---------------------------------------------------------------- collage layout
+def ease_out(u: float) -> float:
+    u = min(1.0, max(0.0, u))
+    return 1 - (1 - u) ** 3
+
+
+class Collage:
+    """Reference style: blurred full-frame backdrop of the newest panel; panels slide in one by one from an
+    edge and build a row (2-3 panels); at the end of a group the frame blurs/fades into the next backdrop
+    and the next group's first panel slides in."""
+
+    SLIDE = 0.55   # seconds for a panel to slide in
+    BGX = 0.40     # backdrop crossfade
+    EXIT = 0.35    # group fade-out
+
+    def __init__(self, painter: "Painter"):
+        self.p = painter
+        self.W, self.H = painter.W, painter.H
+        self.horizontal = self.W > self.H
+        self.groups = self.make_groups()
+        self._bg: dict[int, np.ndarray] = {}
+        self._img: dict[tuple, np.ndarray] = {}
+
+    def aspect(self, pid: int) -> float:
+        pn = self.p.tl["panels"][pid]
+        return pn["w"] / pn["h"]
+
+    def layout(self, pids: list[int]) -> list[tuple[int, int, int, int]]:
+        W, H = self.W, self.H
+        gap = int((W if self.horizontal else H) * 0.02)
+        if self.horizontal:
+            hmax, wmax = H * 0.84, W * 0.94
+            ws = [hmax * self.aspect(p) for p in pids]
+            s = min(1.0, (wmax - gap * (len(pids) - 1)) / sum(ws))
+            h = hmax * s
+            ws = [w * s for w in ws]
+            x = (W - (sum(ws) + gap * (len(pids) - 1))) / 2
+            out = []
+            for i, w in enumerate(ws):
+                dy = (0.015 if i % 2 else -0.015) * H if len(pids) > 1 else 0
+                out.append((int(x), int((H - h) / 2 + dy), int(w), int(h)))
+                x += w + gap
+            return out
+        wmax, hmax = W * 0.9, H * 0.82
+        hs = [wmax / self.aspect(p) for p in pids]
+        s = min(1.0, (hmax - gap * (len(pids) - 1)) / sum(hs))
+        w = wmax * s
+        hs = [h * s for h in hs]
+        y = (H - (sum(hs) + gap * (len(pids) - 1))) / 2
+        out = []
+        for h in hs:
+            out.append((int((W - w) / 2), int(y), int(w), int(h)))
+            y += h + gap
+        return out
+
+    def fits(self, pids: list[int]) -> bool:
+        r = self.layout(pids)
+        return (r[0][3] >= self.H * 0.55) if self.horizontal else (r[0][2] >= self.W * 0.6)
+
+    def make_groups(self) -> list[dict]:
+        shots, groups, cur = self.p.tl["shots"], [], []
+        card_times = [c["t0"] for c in self.p.tl["cards"]]
+        for i, sh in enumerate(shots):
+            new_chapter = any(abs(sh["t0"] - ct) < 0.05 for ct in card_times)
+            if cur and (len(cur) >= 3 or new_chapter or not self.fits([shots[j]["panel"] for j in cur] + [sh["panel"]])
+                        or sh["t1"] - shots[cur[0]]["t0"] > 14):
+                groups.append(cur)
+                cur = []
+            cur.append(i)
+        if cur:
+            groups.append(cur)
+        out = []
+        for gi, g in enumerate(groups):
+            pids = [shots[i]["panel"] for i in g]
+            out.append({"shots": g, "pids": pids, "rects": self.layout(pids),
+                        "t0": shots[g[0]]["t0"], "t1": shots[g[-1]]["t1"],
+                        "dirs": [("bottom", "top", "right", "left")[(gi + k) % 4] if k else ("bottom" if gi % 2 == 0 else "right")
+                                 for k in range(len(g))]})
+        return out
+
+    def bg(self, pid: int) -> np.ndarray:
+        if pid not in self._bg:
+            if len(self._bg) > 6:
+                self._bg.pop(next(iter(self._bg)))
+            img = cv2.imread(str(self.p.prj.dir / self.p.tl["panels"][pid]["file"]))
+            ph, pw = img.shape[:2]
+            s = max(self.W / pw, self.H / ph) * 1.25
+            small = cv2.resize(img, (max(1, int(pw * s / 10)), max(1, int(ph * s / 10))), interpolation=cv2.INTER_AREA)
+            small = cv2.GaussianBlur(small, (0, 0), 3.5)
+            big = cv2.resize(small, (int(pw * s), int(ph * s)), interpolation=cv2.INTER_CUBIC)
+            y0, x0 = (big.shape[0] - self.H) // 2, (big.shape[1] - self.W) // 2
+            self._bg[pid] = (big[y0:y0 + self.H, x0:x0 + self.W] * 0.88).astype(np.uint8)
+        return self._bg[pid]
+
+    def panel_img(self, pid: int, w: int, h: int) -> np.ndarray:
+        key = (pid, w, h)
+        if key not in self._img:
+            if len(self._img) > 10:
+                self._img.pop(next(iter(self._img)))
+            img = cv2.imread(str(self.p.prj.dir / self.p.tl["panels"][pid]["file"]))
+            ph, pw = img.shape[:2]
+            # cover-crop to the slot aspect (slots keep the panel aspect, so this is ~no crop)
+            s = max(w / pw, h / ph)
+            r = cv2.resize(img, (max(w, int(pw * s)), max(h, int(ph * s))),
+                           interpolation=cv2.INTER_LANCZOS4 if s > 1 else cv2.INTER_AREA)
+            y0, x0 = (r.shape[0] - h) // 2, (r.shape[1] - w) // 2
+            r = r[y0:y0 + h, x0:x0 + w]
+            blur = cv2.GaussianBlur(r, (0, 0), 1.0)
+            r = cv2.addWeighted(r, 1.3, blur, -0.3, 0)
+            cv2.rectangle(r, (0, 0), (w - 1, h - 1), (15, 15, 15), max(2, self.H // 400))
+            self._img[key] = r
+        return self._img[key]
+
+    def group_at(self, t: float) -> int:
+        lo, hi = 0, len(self.groups) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.groups[mid]["t0"] <= t:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    def draw(self, t: float) -> np.ndarray:
+        gi = self.group_at(t)
+        g = self.groups[gi]
+        shots = self.p.tl["shots"]
+        starts = [shots[i]["t0"] for i in g["shots"]]
+        k = max([j for j, st in enumerate(starts) if st <= t] or [0])
+        # backdrop with crossfade
+        frame = self.bg(g["pids"][k]).copy()
+        dt = t - starts[k]
+        if dt < self.BGX:
+            prev = g["pids"][k - 1] if k > 0 else (self.groups[gi - 1]["pids"][-1] if gi > 0 else None)
+            if prev is not None:
+                frame = cv2.addWeighted(self.bg(prev), 1 - dt / self.BGX, frame, dt / self.BGX, 0)
+        # panels (slide in)
+        for j in range(k + 1):
+            x, y, w, h = g["rects"][j]
+            u = ease_out((t - starts[j]) / self.SLIDE)
+            d = g["dirs"][j]
+            off = {"bottom": (0, self.H - y), "top": (0, -(y + h)), "right": (self.W - x, 0), "left": (-(x + w), 0)}[d]
+            xx, yy = int(x + off[0] * (1 - u)), int(y + off[1] * (1 - u))
+            img = self.panel_img(g["pids"][j], w, h)
+            # soft shadow
+            x0, y0, x1, y1 = max(0, xx + 8), max(0, yy + 10), min(self.W, xx + w + 8), min(self.H, yy + h + 10)
+            if x0 < x1 and y0 < y1:
+                frame[y0:y1, x0:x1] = (frame[y0:y1, x0:x1] * 0.55).astype(np.uint8)
+            X0, Y0, X1, Y1 = max(0, xx), max(0, yy), min(self.W, xx + w), min(self.H, yy + h)
+            if X0 < X1 and Y0 < Y1:
+                frame[Y0:Y1, X0:X1] = img[Y0 - yy:Y1 - yy, X0 - xx:X1 - xx]
+        # group exit: fade into the next backdrop
+        if gi + 1 < len(self.groups) and t > g["t1"] - self.EXIT:
+            a = min(1.0, (t - (g["t1"] - self.EXIT)) / self.EXIT)
+            frame = cv2.addWeighted(frame, 1 - a, self.bg(self.groups[gi + 1]["pids"][0]), a, 0)
+        return frame
 
 # ---------------------------------------------------------------- segments
 def render_segment(args) -> str:

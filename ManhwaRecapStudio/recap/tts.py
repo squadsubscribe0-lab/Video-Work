@@ -40,6 +40,17 @@ def trim_silence(a: np.ndarray, thr: float = 0.01) -> np.ndarray:
     return a[max(0, idx[0] - int(0.03 * SR)): idx[-1] + int(0.08 * SR)]
 
 
+def stretch(audio: np.ndarray, speed: float) -> np.ndarray:
+    """Change speaking rate without changing pitch (ffmpeg atempo)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        a, b = Path(td) / "a.wav", Path(td) / "b.wav"
+        sf.write(a, audio, SR)
+        run([ffmpeg_bin(), "-y", "-v", "error", "-i", str(a), "-af", f"atempo={speed:.3f}", str(b)])
+        out, _ = sf.read(b, dtype="float32")
+    return out
+
+
 def estimate_words(text: str, dur: float) -> list[dict]:
     words = text.split()
     weights = np.array([len(re.sub(r"\W", "", w)) + 2 for w in words], float)
@@ -84,6 +95,8 @@ class ChatterboxTTS:
         self.exag = float(c.get("exaggeration", 0.6))
         self.cfgw = float(c.get("cfg_weight", 0.4))
         self.temp = float(c.get("temperature", 0.8))
+        self.speed = float(c.get("speed", 1.0))
+        self.gap = float(c.get("sentence_gap", 0.18))
         ref = c.get("voice_ref")
         self.ref = str(ROOT / ref) if ref and (ROOT / ref).exists() else None
 
@@ -108,8 +121,10 @@ class ChatterboxTTS:
             with torch.inference_mode():
                 wav = self.m.generate(c, **kw)
             a = trim_silence(resample(wav.squeeze().cpu().numpy(), self.m.sr))
-            out += [a, np.zeros(int(0.06 * SR), np.float32)]
+            out += [a, np.zeros(int(self.gap * SR), np.float32)]
         audio = np.concatenate(out[:-1])
+        if abs(self.speed - 1.0) > 0.01:
+            audio = stretch(audio, self.speed)
         return audio, estimate_words(text, len(audio) / SR)
 
 
