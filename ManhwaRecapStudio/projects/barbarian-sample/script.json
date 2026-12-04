@@ -1,0 +1,29 @@
+{
+ "title": "He Beat The Game Nobody Could Finish... Then Woke Up Inside It As A Barbarian",
+ "hook_title": "9 YEARS TO REACH THE FINAL BOSS...",
+ "titles": [
+  "He Spent 9 Years On The Hardest Game Ever... Then It Pulled Him Inside As A Barbarian #manhwa",
+  "He Reached The Final Boss After 9 Years, But The Game Said: TUTORIAL COMPLETE #shorts",
+  "One Wrong Word And They Cut Your Head Off | Manhwa Recap #shorts"
+ ],
+ "description": "He spent nine years reaching the final boss of a game nobody else could beat. Then the game called it a tutorial, and pulled him inside as a barbarian. Full recap coming soon.",
+ "tags": ["manhwa recap", "surviving the game as a barbarian", "webtoon", "manhwa", "isekai", "shorts"],
+ "thumbnail": {"left_text": "9 YEARS GAMER", "right_text": "BARBARIAN?!", "tag": "#EP1",
+   "prompt": "Bright saturated anime illustration, vertical 9:16. Bottom: a pale young gamer in a hospital gown at a glowing monitor. Top: the same man transformed into a huge muscular barbarian with a two-handed battleaxe, tribal stripes, torch-lit stone hall, shocked expression. Yellow lightning divider between the two. Clean cel shading, vivid colors, no text."},
+ "chapters": [],
+ "lines": [
+  {"line": "He spent nine years trying to beat a game that nobody else could finish.", "panel_ids": [41, 46], "sfx": "whoosh", "emotion": 0.55},
+  {"line": "And finally, he opens the door to the final boss.", "panel_ids": [48, 51], "emotion": 0.6},
+  {"line": "But the screen just says... tutorial cleared.", "panel_ids": [57, 58], "emphasis_word": "tutorial", "emotion": 0.75},
+  {"line": "A blinding flash. Pain everywhere.", "panel_ids": [62, 64], "emphasis_word": "flash", "sfx": "impact", "emotion": 0.85},
+  {"line": "And he wakes up surrounded by screaming barbarians, inside the game itself.", "panel_ids": [70, 73], "emotion": 0.7},
+  {"line": "Huge hands. Muscles he never had. This is his body now.", "panel_ids": [81, 83], "emphasis_word": "body", "emotion": 0.7},
+  {"line": "And he's not the only player who got pulled in.", "panel_ids": [103, 104], "sfx": "riser", "emotion": 0.6},
+  {"line": "The other guy panics, says the game's name out loud, and gets cut down on the spot.", "panel_ids": [117, 118], "emphasis_word": "cut", "sfx": "impact", "emotion": 0.9},
+  {"line": "Branded an evil spirit.", "panel_ids": [125], "emotion": 0.7},
+  {"line": "So the rule is simple. Act like a real barbarian, or lose your head.", "panel_ids": [129, 131], "emotion": 0.65},
+  {"line": "One problem. The elder is calling names, and he has no idea what his own name is.", "panel_ids": [137, 139], "emotion": 0.6},
+  {"line": "Bjorn, son of Yandel. Two seconds. Nobody moves.", "panel_ids": [143, 145], "emphasis_word": "Bjorn", "emotion": 0.8},
+  {"line": "So he steps forward. That has to be his name. Hopefully.", "panel_ids": [147, 150], "emphasis_word": "Hopefully", "emotion": 0.6}
+ ]
+}
