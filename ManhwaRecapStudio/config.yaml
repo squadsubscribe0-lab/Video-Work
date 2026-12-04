@@ -6,7 +6,7 @@ voice_engine: auto      # auto | chatterbox | kokoro | edge | own   (auto: chatt
 chatterbox:
   exaggeration: 0.5     # emotion 0.25 calm .. 1.0 very dramatic (script lines can set "emotion" per line)
   cfg_weight: 0.55      # higher = calmer, more deliberate pacing
-  speed: 0.9            # 1.0 = model speed; 0.9 = 10% slower, same pitch
+  speed: 0.8            # 1.0 = model speed; 0.8 = 20% slower, same pitch
   sentence_gap: 0.22    # breath between sentences inside a line
   temperature: 0.8
   voice_ref: ""         # optional 10 s WAV of a voice to clone, e.g. assets/voice_ref.wav
