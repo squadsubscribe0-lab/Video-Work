@@ -51,6 +51,7 @@ def main() -> None:
     ap.add_argument("--phase", required=True, choices=["prepare", "render"])
     ap.add_argument("--ref", default="main")
     ap.add_argument("--subdir", default="")
+    ap.add_argument("--machine", default="", help="optional Kaggle machine_shape, e.g. NvidiaTeslaT4; empty = any GPU")
     ap.add_argument("--out", default="/tmp/kernel")
     a = ap.parse_args()
     user = os.environ["KAGGLE_USERNAME"]
@@ -61,8 +62,10 @@ def main() -> None:
     meta = {
         "id": f"{user}/{title}", "title": title, "code_file": "run.py", "language": "python",
         "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True,
-        "machine_shape": "NvidiaTeslaT4", "dataset_sources": [], "kernel_sources": [], "competition_sources": [],
+"dataset_sources": [], "kernel_sources": [], "competition_sources": [],
     }
+    if a.machine:
+        meta["machine_shape"] = a.machine
     ds = None
     pj = Path("projects") / a.project / "project.yaml"
     if pj.exists():

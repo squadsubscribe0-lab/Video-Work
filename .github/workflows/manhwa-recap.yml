@@ -74,8 +74,11 @@ jobs:
             --project "${{ inputs.project }}" --phase "${{ inputs.phase }}" --subdir ManhwaRecapStudio --out /tmp/kernel
           if [ "${{ inputs.collect_only }}" != "true" ]; then kaggle kernels push -p /tmp/kernel; sleep 60; fi
           ID=$(python -c "import json;print(json.load(open('/tmp/kernel/kernel-metadata.json'))['id'])")
+          Q=0
           for i in $(seq 1 335); do
             S=$(kaggle kernels status "$ID" 2>&1 | tail -1); echo "$(date +%H:%M) $S"
+            case "$S" in *QUEUED*|*queued*) Q=$((Q+1));; *) Q=0;; esac
+            if [ $Q -ge 45 ]; then echo "::error::Kaggle kept the kernel QUEUED for 45 minutes (no GPU available). Re-run later or with collect_only=true."; exit 1; fi
             case "$S" in *complete*|*COMPLETE*) break;; *error*|*ERROR*|*cancel*|*CANCEL*) kaggle kernels output "$ID" -p output || true; cat output/*.log 2>/dev/null | tail -60; exit 1;; esac
             sleep 60
           done
