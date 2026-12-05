@@ -51,6 +51,7 @@ def main() -> None:
     ap.add_argument("--phase", required=True, choices=["prepare", "render"])
     ap.add_argument("--ref", default="main")
     ap.add_argument("--subdir", default="")
+    ap.add_argument("--suffix", default="", help="optional kernel name suffix (fresh kernel)")
     ap.add_argument("--machine", default="", help="optional Kaggle machine_shape, e.g. NvidiaTeslaT4; empty = any GPU")
     ap.add_argument("--out", default="/tmp/kernel")
     a = ap.parse_args()
@@ -58,7 +59,7 @@ def main() -> None:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "run.py").write_text(RUNNER.format(repo=a.repo, slug=a.project, phase=a.phase, ref=a.ref, sub=a.subdir), "utf-8")
-    title = f"recap-{a.project}-{a.phase}"[:50]
+    title = (f"recap-{a.project}-{a.phase}" + (f"-{a.suffix}" if a.suffix else ""))[:50]
     meta = {
         "id": f"{user}/{title}", "title": title, "code_file": "run.py", "language": "python",
         "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True,

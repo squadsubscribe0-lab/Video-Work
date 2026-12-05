@@ -13,6 +13,7 @@ on:
       phase: {description: "prepare or render", required: true, default: prepare, type: choice, options: [prepare, render]}
       runner: {description: "actions or kaggle", required: true, default: actions, type: choice, options: [actions, kaggle]}
       machine: {description: "kaggle GPU: empty = default (T4 x2), or NvidiaTeslaP100", required: false, default: "", type: string}
+      kernel_suffix: {description: "kaggle: optional suffix for a fresh kernel name", required: false, default: "", type: string}
       collect_only: {description: "kaggle: don't start a new run, just wait for / download the last one", required: false, default: false, type: boolean}
 
 permissions:
@@ -72,7 +73,7 @@ jobs:
           [ -z "$KAGGLE_API_TOKEN" ] && unset KAGGLE_API_TOKEN
           kaggle --version
           python kaggle/build_kernel.py --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
-            --project "${{ inputs.project }}" --phase "${{ inputs.phase }}" --subdir ManhwaRecapStudio --machine "${{ inputs.machine }}" --out /tmp/kernel
+            --project "${{ inputs.project }}" --phase "${{ inputs.phase }}" --subdir ManhwaRecapStudio --machine "${{ inputs.machine }}" --suffix "${{ inputs.kernel_suffix }}" --out /tmp/kernel
           if [ "${{ inputs.collect_only }}" != "true" ]; then kaggle kernels push -p /tmp/kernel; sleep 60; fi
           ID=$(python -c "import json;print(json.load(open('/tmp/kernel/kernel-metadata.json'))['id'])")
           Q=0
