@@ -105,6 +105,35 @@ def page_panels(page: np.ndarray, cfg: dict, rtl: bool) -> list[np.ndarray]:
     return out
 
 
+def remap_script(prj: Project, old: list[dict], new: list[dict]) -> None:
+    """Small source changes: move each script panel id to the same position inside its chapter."""
+    def by_chapter(items):
+        out: dict[str, list[int]] = {}
+        for it in items:
+            out.setdefault(it["chapter"], []).append(it["id"])
+        return out
+    o, n = by_chapter(old), by_chapter(new)
+    pos = {pid: (ch, k) for ch, ids in o.items() for k, pid in enumerate(ids)}
+    path = prj.p("script.json")
+    if not path.exists():
+        return
+    script = prj.read_json("script.json")
+    moved = 0
+    for ln in script["lines"]:
+        new_ids = []
+        for pid in ln.get("panel_ids", []):
+            ch, k = pos.get(pid, (None, 0))
+            if ch in n and n[ch]:
+                nid = n[ch][min(k, len(n[ch]) - 1)]
+                moved += nid != pid
+                new_ids.append(nid)
+        ln["panel_ids"] = new_ids
+    prj.write_json("panels_prev.json", old)
+    prj.write_json("script.json", script)
+    diff = {ch: (len(o.get(ch, [])), len(n.get(ch, []))) for ch in set(o) | set(n) if len(o.get(ch, [])) != len(n.get(ch, []))}
+    prj.log.warning(f"panels: source changed {diff}; remapped {moved} script panel ids by chapter position")
+
+
 def main(slug: str) -> None:
     prj = Project(slug)
     cfg = prj.cfg
@@ -160,8 +189,10 @@ def main(slug: str) -> None:
                 index.append({"id": n, "file": f"panels/{name}", "chapter": ch["name"], "w": w, "h": h})
         prj.log.info(f"panels: {ch['name']} -> {kept} panels")
     if old and len(old) != len(index):
-        raise SystemExit(f"panels: got {len(index)} panels but script was written for {len(old)} - "
-                         "the source images changed; re-run the prepare phase")
+        if abs(len(old) - len(index)) > max(5, len(old) // 100):
+            raise SystemExit(f"panels: got {len(index)} panels but script was written for {len(old)} - "
+                             "the source images changed a lot; re-run the prepare phase")
+        remap_script(prj, old, index)
     prj.write_json("panels.json", index)
     prj.log.info(f"panels: total {n}")
 
