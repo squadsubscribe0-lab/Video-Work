@@ -211,10 +211,19 @@ def own_voice(prj: Project, lines: list[dict]) -> list[dict]:
     return out
 
 
-def main(slug: str) -> None:
+def shard_lines(lines: list[dict], k: int, n: int) -> range:
+    """Contiguous slice k of n, balanced by word count."""
+    words = np.cumsum([len(l["line"].split()) for l in lines])
+    total = words[-1]
+    lo = int(np.searchsorted(words, total * k / n, side="right")) if k else 0
+    hi = int(np.searchsorted(words, total * (k + 1) / n, side="right")) if k + 1 < n else len(lines)
+    return range(lo, hi)
+
+
+def main(slug: str, shard: int | None = None, of: int = 1) -> None:
     prj = Project(slug)
     cfg = prj.cfg
-    if prj.p("vo.json").exists() and prj.p("voice.wav").exists():
+    if shard is None and prj.p("vo.json").exists() and prj.p("voice.wav").exists():
         prj.log.info("tts: already done, skipping")
         return
     script = prj.read_json("script.json")
@@ -228,29 +237,49 @@ def main(slug: str) -> None:
         return
     vdir = prj.dir / "vo"
     vdir.mkdir(exist_ok=True)
-    try:
-        tts = {"kokoro": lambda: KokoroTTS(cfg), "chatterbox": lambda: ChatterboxTTS(cfg),
-               "edge": lambda: EdgeTTS(cfg, vdir)}[engine]()
-    except Exception as e:
-        prj.log.warning(f"tts: {engine} failed to start ({e}); falling back to kokoro")
-        tts = KokoroTTS(cfg)
+    tts = None
+
+    def engine_obj():
+        nonlocal tts
+        if tts is None:
+            try:
+                tts = {"kokoro": lambda: KokoroTTS(cfg), "chatterbox": lambda: ChatterboxTTS(cfg),
+                       "edge": lambda: EdgeTTS(cfg, vdir)}[engine]()
+            except Exception as e:
+                prj.log.warning(f"tts: {engine} failed to start ({e}); falling back to kokoro")
+                tts = KokoroTTS(cfg)
+        return tts
+
+    def synth(i: int, ln: dict) -> None:
+        clip, meta = vdir / f"{i + 1:04d}.wav", vdir / f"{i + 1:04d}.json"
+        if clip.exists() and meta.exists():
+            return
+        eng = engine_obj()
+        if isinstance(eng, ChatterboxTTS):
+            audio, words = eng.say(ln["line"], ln.get("emotion"))
+        else:
+            audio, words = eng.say(ln["line"])
+        words = align_words(ln["line"], audio, words)
+        sf.write(clip, audio, SR)
+        meta.write_text(json.dumps(words, ensure_ascii=False), "utf-8")
+
+    if shard is not None:  # only make this shard's clips, no assembly
+        rng = shard_lines(lines, shard, of)
+        prj.log.info(f"tts: shard {shard}/{of} -> lines {rng.start + 1}-{rng.stop}")
+        for n, i in enumerate(rng, 1):
+            synth(i, lines[i])
+            if n % 10 == 0:
+                prj.log.info(f"tts: shard {shard}: {n}/{len(rng)} lines")
+        return
     gap = np.zeros(int(float(cfg["pause_s"]) * SR), np.float32)
     timeline, t = [], 0.0
     master = sf.SoundFile(str(prj.p("voice_tmp.wav")), "w", SR, 1, "PCM_16")
     for i, ln in enumerate(lines):
         clip = vdir / f"{i + 1:04d}.wav"
         meta = vdir / f"{i + 1:04d}.json"
-        if clip.exists() and meta.exists():
-            audio, _ = sf.read(clip, dtype="float32")
-            words = json.loads(meta.read_text("utf-8"))
-        else:
-            if isinstance(tts, ChatterboxTTS):
-                audio, words = tts.say(ln["line"], ln.get("emotion"))
-            else:
-                audio, words = tts.say(ln["line"])
-            words = align_words(ln["line"], audio, words)
-            sf.write(clip, audio, SR)
-            meta.write_text(json.dumps(words, ensure_ascii=False), "utf-8")
+        synth(i, ln)
+        audio, _ = sf.read(clip, dtype="float32")
+        words = json.loads(meta.read_text("utf-8"))
         dur = len(audio) / SR
         timeline.append({"i": i, "start": t, "end": t + dur,
                          "words": [{"w": w["w"], "s": t + w["s"], "e": t + w["e"]} for w in words]})
@@ -268,4 +297,7 @@ def main(slug: str) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", required=True)
-    main(ap.parse_args().project)
+    ap.add_argument("--shard", type=int)
+    ap.add_argument("--of", type=int, default=1)
+    a = ap.parse_args()
+    main(a.project, a.shard, a.of)

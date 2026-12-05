@@ -1,0 +1,115 @@
+name: Manhwa recap video (GitHub split render)
+
+# Long videos without Kaggle: the voice is made in parallel shards on free GitHub machines,
+# then one job fetches the panels, mixes audio, renders the video, packages and checks it.
+on:
+  workflow_dispatch:
+    inputs:
+      project: {description: "project folder under projects/", required: true}
+      shards: {description: "number of parallel voice jobs", required: true, default: "8"}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recap-split-${{ inputs.project }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.m.outputs.list }}
+    steps:
+      - id: m
+        run: echo "list=$(python3 -c "import json;print(json.dumps(list(range(int('${{ inputs.shards }}')))))")" >> "$GITHUB_OUTPUT"
+
+  voice:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.list) }}
+    defaults:
+      run:
+        working-directory: ManhwaRecapStudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip, cache-dependency-path: ManhwaRecapStudio/requirements.txt}
+      - name: Install
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null
+          pip install -q -r requirements.txt
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q chatterbox-tts faster-whisper
+      - name: Voice shard ${{ matrix.shard }}
+        run: python -m recap.tts --project "${{ inputs.project }}" --shard ${{ matrix.shard }} --of ${{ inputs.shards }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vo-${{ inputs.project }}-${{ matrix.shard }}
+          path: ManhwaRecapStudio/projects/${{ inputs.project }}/vo/
+          retention-days: 3
+
+  render:
+    needs: voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: ManhwaRecapStudio
+    env:
+      P: projects/${{ inputs.project }}
+      HAS_DRIVE: ${{ secrets.RCLONE_CONF != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip, cache-dependency-path: ManhwaRecapStudio/requirements.txt}
+      - name: Install
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg rclone >/dev/null
+          pip install -q -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vo-${{ inputs.project }}-*
+          merge-multiple: true
+          path: ManhwaRecapStudio/projects/${{ inputs.project }}/vo/
+      - name: Check voice clips
+        run: |
+          N=$(python -c "import json;print(len(json.load(open('$P/script.json'))['lines']))")
+          H=$(ls $P/vo/*.wav | wc -l)
+          echo "lines=$N clips=$H"
+          [ "$N" = "$H" ] || { echo "::error::missing voice clips"; exit 1; }
+      - name: Panels, voice track, music, render, package, QA
+        run: |
+          python -m recap.run --project "${{ inputs.project }}" --from fetch --to panels
+          python -m recap.run --project "${{ inputs.project }}" --phase render
+      - name: Collect
+        run: |
+          mkdir -p output && cd "$P" && cp -r kit out vo.json log.txt ../../output/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ inputs.project }}
+          path: |
+            ManhwaRecapStudio/output/out/final.mp4
+            ManhwaRecapStudio/output/kit/
+          retention-days: 7
+      - name: Copy to Google Drive
+        if: env.HAS_DRIVE == 'true'
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          mkdir -p ~/.config/rclone && printf '%s' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          rclone copy output/out/final.mp4 "gdrive:ManhwaRecaps/${{ inputs.project }}/"
+          rclone copy output/kit "gdrive:ManhwaRecaps/${{ inputs.project }}/kit"
+      - name: Commit text results (no images or video)
+        run: |
+          mkdir -p "$P/kit"
+          for f in titles.txt description.txt tags.txt thumbnail_prompt.txt subtitles.srt qa.json; do
+            [ -f "output/kit/$f" ] && cp "output/kit/$f" "$P/kit/" || true
+          done
+          git config user.name "recap-bot" && git config user.email "recap-bot@users.noreply.github.com"
+          git add "$P/kit" && git commit -m "render results for ${{ inputs.project }}" || echo "nothing to commit"
+          git pull --rebase -q && git push -q || echo "push skipped"
