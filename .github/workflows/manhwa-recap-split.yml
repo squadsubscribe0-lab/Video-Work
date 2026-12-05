@@ -119,5 +119,5 @@ jobs:
             [ -f "output/kit/$f" ] && cp "output/kit/$f" "$P/kit/" || true
           done
           git config user.name "recap-bot" && git config user.email "recap-bot@users.noreply.github.com"
-          git add "$P/kit" && git commit -m "render results for ${{ inputs.project }}" || echo "nothing to commit"
-          git pull --rebase -q && git push -q || echo "push skipped"
+          git add "$P/kit" $P/*.json 2>/dev/null; git add "$P/kit" && git commit -m "render results for ${{ inputs.project }}" || echo "nothing to commit"
+          git stash -q || true; git pull --rebase -q && git push -q || echo "push skipped"
