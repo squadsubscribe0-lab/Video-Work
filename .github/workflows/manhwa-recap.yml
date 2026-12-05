@@ -12,7 +12,7 @@ on:
       project: {description: "project folder under projects/", required: true}
       phase: {description: "prepare or render", required: true, default: prepare, type: choice, options: [prepare, render]}
       runner: {description: "actions or kaggle", required: true, default: actions, type: choice, options: [actions, kaggle]}
-      machine: {description: "kaggle GPU: empty = default (T4 x2), or NvidiaTeslaP100", required: false, default: "", type: string}
+      machine: {description: "kaggle machine: empty = default GPU (T4 x2), NvidiaTeslaP100, or cpu", required: false, default: "", type: string}
       kernel_suffix: {description: "kaggle: optional suffix for a fresh kernel name", required: false, default: "", type: string}
       collect_only: {description: "kaggle: don't start a new run, just wait for / download the last one", required: false, default: false, type: boolean}
 

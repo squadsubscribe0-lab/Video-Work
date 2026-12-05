@@ -65,7 +65,9 @@ def main() -> None:
         "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True,
 "dataset_sources": [], "kernel_sources": [], "competition_sources": [],
     }
-    if a.machine:
+    if a.machine.lower() == "cpu":
+        meta["enable_gpu"] = False
+    elif a.machine:
         meta["machine_shape"] = a.machine
     ds = None
     pj = Path("projects") / a.project / "project.yaml"
