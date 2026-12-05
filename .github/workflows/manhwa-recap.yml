@@ -126,6 +126,12 @@ jobs:
           mkdir -p "$P/kit"
           [ -f output/panels.json ] && cp output/panels.json "$P/" || true
           [ -f output/keyframes.json ] && cp output/keyframes.json "$P/" || true
+          # script-writing inputs, so Claude can read them straight from the repo (no manual zip upload)
+          if [ "${{ inputs.phase }}" = "prepare" ]; then
+            mkdir -p "$P/claude/keyframes"
+            for f in brief.txt dialogue.json; do [ -f "output/$f" ] && cp "output/$f" "$P/claude/" || true; done
+            [ -d output/keyframes ] && cp output/keyframes/*.jpg "$P/claude/keyframes/" 2>/dev/null || true
+          fi
           for f in titles.txt description.txt tags.txt thumbnail_prompt.txt subtitles.srt qa.json; do
             [ -f "output/kit/$f" ] && cp "output/kit/$f" "$P/kit/" || true
           done
