@@ -1,0 +1,43 @@
+name: Publish a finished video as a public download (GitHub Release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Actions run id that produced the video artifact"
+        required: true
+      project:
+        description: "Project slug (artifact is video-<project>)"
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: video-${{ inputs.project }}
+          path: video
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Create release with the video
+        env:
+          GH_TOKEN: ${{ github.token }}
+          P: ${{ inputs.project }}
+        run: |
+          ls -R video | head -40
+          MP4=$(find video -name '*.mp4' -path '*final*' | head -n1)
+          [ -z "$MP4" ] && MP4=$(find video -name '*.mp4' -printf '%s %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+          mkdir -p up
+          cp "$MP4" "up/${P}.mp4"
+          (cd video && zip -qr "../up/${P}-kit.zip" . -x '*.mp4') || true
+          for f in $(find video -path '*short*' -name '*.mp4'); do cp "$f" "up/${P}-$(basename "$f")"; done
+          TAG="video-${P}-${{ inputs.run_id }}"
+          gh release create "$TAG" up/* -R "$GITHUB_REPOSITORY" \
+            --title "${P} recap video" --notes "Recap video for ${P}. Built by run ${{ inputs.run_id }}."
+          echo "PUBLIC_VIDEO_LINK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${P}.mp4"
